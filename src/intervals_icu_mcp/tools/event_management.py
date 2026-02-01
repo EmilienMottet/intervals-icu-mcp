@@ -325,14 +325,22 @@ async def bulk_create_events(
             # Normalize category to uppercase
             event_data["category"] = event_data["category"].upper()
 
-            # Validate date format
+            # Validate/normalize date format.
+            # Intervals.icu accepts start_date_local as either YYYY-MM-DD or ISO datetime.
+            # We normalize YYYY-MM-DD -> YYYY-MM-DDT00:00:00 for compatibility.
+            sdl = str(event_data["start_date_local"])
             try:
-                datetime.strptime(event_data["start_date_local"], "%Y-%m-%d")
+                datetime.strptime(sdl, "%Y-%m-%d")
+                event_data["start_date_local"] = sdl + "T00:00:00"
             except ValueError:
-                return ResponseBuilder.build_error_response(
-                    f"Event {i}: Invalid date format. Please use YYYY-MM-DD format.",
-                    error_type="validation_error",
-                )
+                try:
+                    # Accept ISO datetime variants
+                    datetime.fromisoformat(sdl.replace("Z", "+00:00"))
+                except ValueError:
+                    return ResponseBuilder.build_error_response(
+                        f"Event {i}: Invalid date format. Use YYYY-MM-DD or ISO datetime.",
+                        error_type="validation_error",
+                    )
 
         async with ICUClient(config) as client:
             created_events = await client.bulk_create_events(events_data)
