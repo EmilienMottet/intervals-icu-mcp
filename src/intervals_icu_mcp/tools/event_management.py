@@ -124,7 +124,7 @@ async def update_event(
     event_id: Annotated[int, "Event ID to update"],
     name: Annotated[str | None, "Updated event name"] = None,
     description: Annotated[str | None, "Updated description"] = None,
-    start_date: Annotated[str | None, "Updated start date (YYYY-MM-DD)"] = None,
+    start_date: Annotated[str | None, "Updated start date (YYYY-MM-DD) or ISO datetime"] = None,
     category: Annotated[str | None, "Updated category (e.g. RACE_A/RACE_B/RACE_C, WORKOUT, NOTE)"] = None,
     event_type: Annotated[str | None, "Updated activity type"] = None,
     duration_seconds: Annotated[int | None, "Updated duration in seconds"] = None,
@@ -153,15 +153,23 @@ async def update_event(
     assert ctx is not None
     config: ICUConfig = ctx.get_state("config")
 
-    # Validate date format if provided
+    # Validate/normalize date format if provided.
+    # Intervals expects ISO datetime for start_date_local, but many callers
+    # pass YYYY-MM-DD. We'll accept both.
+    start_date_local: str | None = None
     if start_date:
         try:
             datetime.strptime(start_date, "%Y-%m-%d")
+            start_date_local = start_date + "T00:00:00"
         except ValueError:
-            return ResponseBuilder.build_error_response(
-                "Invalid date format. Please use YYYY-MM-DD format.",
-                error_type="validation_error",
-            )
+            try:
+                datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+                start_date_local = start_date
+            except ValueError:
+                return ResponseBuilder.build_error_response(
+                    "Invalid date format. Use YYYY-MM-DD or ISO datetime.",
+                    error_type="validation_error",
+                )
 
     try:
         # Build update data (only include provided fields)
@@ -173,8 +181,8 @@ async def update_event(
             # Convenience: allow callers to pass literal "\\n" sequences.
             # Intervals expects real newlines for structured workout parsing.
             event_data["description"] = description.replace("\\n", "\n")
-        if start_date is not None:
-            event_data["start_date_local"] = start_date
+        if start_date_local is not None:
+            event_data["start_date_local"] = start_date_local
         if category is not None:
             event_data["category"] = category
         if event_type is not None:
