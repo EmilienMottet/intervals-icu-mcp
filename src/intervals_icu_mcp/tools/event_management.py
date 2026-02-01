@@ -163,7 +163,9 @@ async def update_event(
         if name is not None:
             event_data["name"] = name
         if description is not None:
-            event_data["description"] = description
+            # Convenience: allow callers to pass literal "\\n" sequences.
+            # Intervals expects real newlines for structured workout parsing.
+            event_data["description"] = description.replace("\\n", "\n")
         if start_date is not None:
             event_data["start_date_local"] = start_date
         if category is not None:
