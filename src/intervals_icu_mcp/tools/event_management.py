@@ -50,25 +50,32 @@ async def create_event(
             error_type="validation_error",
         )
 
-    # Validate date format
+    # Validate/normalize date format.
+    # Intervals expects ISO datetime for start_date_local, but many callers
+    # pass YYYY-MM-DD. We'll accept both.
     try:
         datetime.strptime(start_date, "%Y-%m-%d")
+        start_date_local = start_date + "T00:00:00"
     except ValueError:
-        return ResponseBuilder.build_error_response(
-            "Invalid date format. Please use YYYY-MM-DD format.",
-            error_type="validation_error",
-        )
+        try:
+            datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+            start_date_local = start_date
+        except ValueError:
+            return ResponseBuilder.build_error_response(
+                "Invalid date format. Use YYYY-MM-DD or ISO datetime.",
+                error_type="validation_error",
+            )
 
     try:
         # Build event data
         event_data: dict[str, Any] = {
-            "start_date_local": start_date,
+            "start_date_local": start_date_local,
             "name": name,
             "category": category.upper(),
         }
 
         if description:
-            event_data["description"] = description
+            event_data["description"] = description.replace("\\n", "\n")
         if event_type:
             event_data["type"] = event_type
         if duration_seconds:
