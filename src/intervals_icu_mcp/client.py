@@ -569,24 +569,30 @@ class ICUClient:
         athlete_id: str | None = None,
         oldest: str | None = None,
         newest: str | None = None,
+        activity_type: str | None = None,
     ) -> PowerCurve:
         """Get power curve data (best efforts for various durations).
+
+        Intervals.icu requires an activity type for curve endpoints (e.g. "Ride").
 
         Args:
             athlete_id: Athlete ID (uses config default if not provided)
             oldest: Oldest date to include (ISO-8601 format)
             newest: Newest date to include (ISO-8601 format)
+            activity_type: Activity type for the curve (e.g. "Ride")
 
         Returns:
             PowerCurve with best efforts data
         """
         athlete_id = athlete_id or self.config.intervals_icu_athlete_id
-        params = {}
+        params: dict[str, str] = {}
 
         if oldest:
             params["oldest"] = oldest
         if newest:
             params["newest"] = newest
+        if activity_type:
+            params["type"] = activity_type
 
         response = await self._request("GET", f"/athlete/{athlete_id}/power-curves", params=params)
         return PowerCurve(**response.json())

@@ -164,11 +164,50 @@ async def get_fitness_summary(
         async with ICUClient(config) as client:
             athlete = await client.get_athlete()
 
+            # Some Intervals.icu accounts don't include CTL/ATL/TSB on the athlete
+            # endpoint; however wellness records often include ctlLoad/atlLoad.
             if athlete.ctl is None and athlete.atl is None:
-                return ResponseBuilder.build_error_response(
-                    "No fitness data available. Complete some activities to build your fitness history.",
-                    error_type="no_data",
+                from datetime import datetime, timedelta
+
+                wellness = None
+                for i in range(0, 14):
+                    d = (datetime.now().date() - timedelta(days=i)).strftime("%Y-%m-%d")
+                    try:
+                        w = await client.get_wellness_for_date(d)
+                    except Exception:
+                        continue
+                    # Prefer load-based values when present
+                    if (
+                        getattr(w, "ctl_load", None) is not None
+                        or getattr(w, "atl_load", None) is not None
+                        or getattr(w, "ctl", None) is not None
+                        or getattr(w, "atl", None) is not None
+                    ):
+                        wellness = w
+                        break
+
+                if wellness is None:
+                    return ResponseBuilder.build_error_response(
+                        "No fitness data available (CTL/ATL missing).",
+                        error_type="no_data",
+                        suggestions=[
+                            "Check that Intervals.icu PMC/fitness metrics are enabled",
+                            "Or sync a bit more history so CTL/ATL can be computed",
+                        ],
+                    )
+
+                # Use wellness-derived values as the canonical values
+                # Intervals exposes both CTL/ATL (fitness metrics) and CTL/ATL "Load".
+                # For planning we want the CTL/ATL metrics.
+                ctl = wellness.ctl if wellness.ctl is not None else wellness.ctl_load
+                atl = wellness.atl if wellness.atl is not None else wellness.atl_load
+
+                athlete.ctl = ctl
+                athlete.atl = atl
+                athlete.tsb = (
+                    (ctl - atl) if ctl is not None and atl is not None else wellness.tsb
                 )
+                athlete.ramp_rate = wellness.ramp_rate
 
             # Core metrics
             fitness: dict[str, Any] = {}
