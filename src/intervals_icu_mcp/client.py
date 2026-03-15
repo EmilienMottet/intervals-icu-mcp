@@ -1107,6 +1107,9 @@ class ICUClient:
     ) -> dict[str, Any]:
         """Delete multiple calendar events in a single request.
 
+        Intervals.icu expects a PUT to /events/bulk-delete with an array of
+        DoomedEvent objects, e.g. [{"id": 123}, {"id": 456}].
+
         Args:
             event_ids: List of event IDs to delete
             athlete_id: Athlete ID (uses config default if not provided)
@@ -1115,8 +1118,9 @@ class ICUClient:
             Result of bulk deletion
         """
         athlete_id = athlete_id or self.config.intervals_icu_athlete_id
+        payload = [{"id": event_id} for event_id in event_ids]
         response = await self._request(
-            "DELETE", f"/athlete/{athlete_id}/events/bulk", json={"ids": event_ids}
+            "PUT", f"/athlete/{athlete_id}/events/bulk-delete", json=payload
         )
         return response.json()
 
